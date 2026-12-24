@@ -228,10 +228,13 @@
       <button value="easy">Easy</button>
       <button value="medium">Medium</button>
       <button value="hard">Hard</button>
+      <button value="extreme">Extreme</button>
       <button class="cancel" value="">Cancel</button>
     </form>
   </dialog>
-  <script src="puzzle.js"></script>
+  <!-- Raise v when these files change, so a cached copy isn't used with a newer page -->
+  <script src="extreme.js?v=2"></script>
+  <script src="puzzle.js?v=2"></script>
   <script>
     const board = document.getElementById("board");
     const dialog = document.getElementById("new-game-dialog");
@@ -358,7 +361,7 @@
       deselect();
       newCells.forEach((cell, i) => { cells[i] = cell; });
       // The starting numbers allow only one solution
-      solution = randomSolution(cells.map((cell) => (cell.given ? cell.value : 0)));
+      solution = solve(cells.map((cell) => (cell.given ? cell.value : 0)));
       cells.forEach((_, i) => render(i));
       updateSelection();
     }

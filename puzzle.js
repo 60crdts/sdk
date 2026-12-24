@@ -20,6 +20,8 @@ const PEERS = Array.from({ length: 81 }, (_, i) => {
 
 // Easy and medium need only singles: a cell with one possible digit, or a digit
 // with one possible cell in a unit. Hard needs more than that, but never guessing.
+// Extreme has 17 clues, the fewest possible. Such puzzles are far too rare to
+// generate, so they come from the list in extreme.js.
 const LEVELS = {
   easy: { clues: 40, advanced: false },
   medium: { clues: 31, advanced: false },
@@ -62,9 +64,9 @@ function randomSolution(grid = Array(81).fill(0)) {
   return null;
 }
 
-// True if the puzzle can be finished by deduction alone. Every step is forced,
-// so this also proves that the puzzle has exactly one solution.
-function solvableByLogic(puzzle, advanced) {
+// Goes as far as deduction alone can. Returns the options left for each cell and
+// the number of cells not filled in. A cell without options means a contradiction.
+function deduce(puzzle, advanced) {
   const options = Array(81).fill(ALL);
   const placed = Array(81).fill(false);
   let left = 81;
@@ -132,10 +134,58 @@ function solvableByLogic(puzzle, advanced) {
 
   puzzle.forEach((digit, i) => { if (digit) place(i, 1 << (digit - 1)); });
   while (left && (placeSingles() || (advanced && narrowOptions())));
-  return left === 0;
+  return { options, left };
+}
+
+// True if the puzzle can be finished by deduction alone. Every step is forced,
+// so this also proves that the puzzle has exactly one solution.
+function solvableByLogic(puzzle, advanced) {
+  return deduce(puzzle, advanced).left === 0;
+}
+
+// The completed grid, or null if there is none. Guesses only when deduction is stuck.
+function solve(puzzle) {
+  const { options, left } = deduce(puzzle, true);
+  if (options.includes(0)) return null;
+  const toDigit = (mask) => (countBits(mask) === 1 ? Math.log2(mask) + 1 : 0);
+  const grid = options.map(toDigit);
+  if (left === 0) return grid;
+
+  let best = -1;
+  options.forEach((mask, i) => {
+    if (!grid[i] && (best < 0 || countBits(mask) < countBits(options[best]))) best = i;
+  });
+  for (let digit = 1; digit <= 9; digit++) {
+    if (!(options[best] & (1 << (digit - 1)))) continue;
+    grid[best] = digit;
+    const solution = solve(grid);
+    if (solution) return solution;
+  }
+  return null;
+}
+
+// Rearranges a puzzle in ways that keep it equally hard with one solution: swaps
+// digits, rows within a band, columns within a stack, whole bands and stacks, and
+// rows with columns. One listed puzzle can so appear in a huge number of forms.
+function disguise(puzzle) {
+  const digits = [0, ...shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9])];
+  const lines = () => shuffle([0, 1, 2]).flatMap((band) =>
+    shuffle([0, 1, 2]).map((line) => band * 3 + line));
+  const rows = lines();
+  const columns = lines();
+  const flip = Math.random() < 0.5;
+  return puzzle.map((_, i) => {
+    const row = rows[Math.floor(i / 9)];
+    const column = columns[i % 9];
+    return digits[puzzle[flip ? column * 9 + row : row * 9 + column]];
+  });
 }
 
 function generatePuzzle(levelName) {
+  if (levelName === "extreme") {
+    const line = EXTREME_PUZZLES[Math.floor(Math.random() * EXTREME_PUZZLES.length)];
+    return disguise([...line].map((c) => (c === "." ? 0 : Number(c))));
+  }
   const { clues, advanced } = LEVELS[levelName];
   for (;;) {
     const puzzle = randomSolution();
