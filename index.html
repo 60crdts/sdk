@@ -11,6 +11,8 @@
       --ink: light-dark(#1d2430, #e6e9ee);
       --line: light-dark(#b4bbc6, #4a515d);
       --key: light-dark(#eef1f5, #262a31);
+      --accent: light-dark(#1f5fbf, #8ab6ff);
+      --selected: light-dark(#cfe1fb, #2b4266);
     }
 
     * { box-sizing: border-box; }
@@ -36,11 +38,42 @@
       display: grid;
       grid-template-columns: repeat(9, minmax(0, 1fr));
       border: 2px solid var(--ink);
+      container-type: inline-size; /* cell text scales with the board (cqw) */
     }
 
     .cell {
+      position: relative;
+      display: grid;
+      place-items: center;
       aspect-ratio: 1;
+      min-height: 0;
+      padding: 0;
       border: 0 solid var(--line);
+      border-radius: 0;
+      background: none;
+      color: var(--accent);
+      font: inherit;
+      font-size: 6.5cqw;
+      line-height: 1;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .cell.selected { background: var(--selected); }
+
+    .cell:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .hints {
+      position: absolute;
+      inset: 4%;
+      display: grid;
+      grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+      place-items: center;
+      color: var(--ink);
+      font-size: 3cqw;
     }
 
     /* Thin lines between cells, thick lines between 3x3 subgrids */
@@ -73,23 +106,29 @@
       font: inherit;
       font-size: 1.375rem;
       cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .keys button[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--bg);
     }
   </style>
 </head>
 <body>
   <main>
-    <div class="board" id="board"></div>
-    <div class="keys">
-      <button type="button">1</button>
-      <button type="button">2</button>
-      <button type="button">3</button>
-      <button type="button">4</button>
-      <button type="button">5</button>
-      <button type="button">6</button>
-      <button type="button">7</button>
-      <button type="button">8</button>
-      <button type="button">9</button>
-      <button type="button" aria-label="Write hints" title="Write hints">
+    <div class="board" id="board" role="group" aria-label="Sudoku grid"></div>
+    <div class="keys" id="keys">
+      <button type="button" data-digit="1">1</button>
+      <button type="button" data-digit="2">2</button>
+      <button type="button" data-digit="3">3</button>
+      <button type="button" data-digit="4">4</button>
+      <button type="button" data-digit="5">5</button>
+      <button type="button" data-digit="6">6</button>
+      <button type="button" data-digit="7">7</button>
+      <button type="button" data-digit="8">8</button>
+      <button type="button" data-digit="9">9</button>
+      <button type="button" id="hint-mode" aria-pressed="false" aria-label="Write hints" title="Write hints">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 20l1-5L16 4l4 4L9 19z"/>
           <path d="M13 7l4 4"/>
@@ -99,11 +138,111 @@
   </main>
   <script>
     const board = document.getElementById("board");
-    for (let i = 0; i < 81; i++) {
-      const cell = document.createElement("div");
-      cell.className = "cell";
-      board.append(cell);
+    const hintButton = document.getElementById("hint-mode");
+
+    // One entry per cell, row by row. value 0 means empty.
+    const cells = Array.from({ length: 81 }, () => ({ value: 0, hints: new Set() }));
+    let selected = -1;
+    let hintMode = false;
+
+    const buttons = cells.map((_, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "cell";
+      button.tabIndex = i === 0 ? 0 : -1; // Tab enters the grid once; arrows move inside it
+      button.addEventListener("click", () => select(i));
+      board.append(button);
+      return button;
+    });
+
+    function render(i) {
+      const { value, hints } = cells[i];
+      const button = buttons[i];
+      const sortedHints = [...hints].sort();
+      button.replaceChildren();
+      if (value) {
+        button.textContent = value;
+      } else if (hints.size) {
+        const box = document.createElement("span");
+        box.className = "hints";
+        for (const digit of sortedHints) {
+          const hint = document.createElement("span");
+          hint.textContent = digit;
+          hint.style.gridArea = `${Math.ceil(digit / 3)} / ${(digit - 1) % 3 + 1}`;
+          box.append(hint);
+        }
+        button.append(box);
+      }
+      const content = value || (hints.size ? `hints ${sortedHints.join(", ")}` : "empty");
+      button.setAttribute("aria-label", `Row ${Math.floor(i / 9) + 1}, column ${i % 9 + 1}, ${content}`);
     }
+
+    function select(i) {
+      if (selected >= 0) {
+        buttons[selected].classList.remove("selected");
+        buttons[selected].removeAttribute("aria-current");
+      }
+      buttons[0].tabIndex = -1;
+      if (selected >= 0) buttons[selected].tabIndex = -1;
+      selected = i;
+      buttons[i].classList.add("selected");
+      buttons[i].setAttribute("aria-current", "true");
+      buttons[i].tabIndex = 0;
+      buttons[i].focus();
+    }
+
+    // Entering the same digit again removes it
+    function enter(digit) {
+      if (selected < 0) return;
+      const cell = cells[selected];
+      if (!hintMode) {
+        cell.value = cell.value === digit ? 0 : digit;
+      } else if (!cell.value) {
+        if (!cell.hints.delete(digit)) cell.hints.add(digit);
+      }
+      render(selected);
+    }
+
+    // Clears the number first; hints written under it reappear and can be cleared next
+    function erase() {
+      if (selected < 0) return;
+      const cell = cells[selected];
+      if (cell.value) cell.value = 0;
+      else cell.hints.clear();
+      render(selected);
+    }
+
+    function move(rows, columns) {
+      if (selected < 0) return select(0);
+      const row = Math.min(8, Math.max(0, Math.floor(selected / 9) + rows));
+      const column = Math.min(8, Math.max(0, selected % 9 + columns));
+      select(row * 9 + column);
+    }
+
+    document.getElementById("keys").addEventListener("click", (event) => {
+      const key = event.target.closest("[data-digit]");
+      if (key) enter(Number(key.dataset.digit));
+    });
+
+    hintButton.addEventListener("click", () => {
+      hintMode = !hintMode;
+      hintButton.setAttribute("aria-pressed", hintMode);
+    });
+
+    const arrows = {
+      ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
+    };
+
+    document.addEventListener("keydown", (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (/^[1-9]$/.test(event.key)) enter(Number(event.key));
+      else if (event.key === "Backspace" || event.key === "Delete") erase();
+      else if (arrows[event.key]) move(...arrows[event.key]);
+      else return;
+      event.preventDefault();
+    });
+
+    cells.forEach((_, i) => render(i));
   </script>
 </body>
 </html>
