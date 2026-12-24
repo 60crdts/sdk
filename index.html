@@ -12,7 +12,10 @@
       --line: light-dark(#b4bbc6, #4a515d);
       --key: light-dark(#eef1f5, #262a31);
       --accent: light-dark(#1f5fbf, #8ab6ff);
-      --selected: light-dark(#cfe1fb, #2b4266);
+      --error: light-dark(#c01f1f, #ff9088);
+      --line-tint: light-dark(#eef4fc, #1f2632);
+      --same: light-dark(#d3e4fc, #2b3f60);
+      --selected: light-dark(#b5d2fa, #3a5788);
     }
 
     * { box-sizing: border-box; }
@@ -31,7 +34,7 @@
 
     main {
       /* Fit the width, and leave room for the controls around the grid */
-      width: clamp(240px, min(100vw - 32px, 100vh - 216px), 540px);
+      width: clamp(240px, min(100vw - 32px, 100vh - 240px), 540px);
     }
 
     .game {
@@ -82,6 +85,11 @@
       font-weight: 600;
     }
 
+    .cell.wrong { color: var(--error); }
+
+    /* Later rules win: row and column, then same number, then the cell itself */
+    .cell.in-line { background: var(--line-tint); }
+    .cell.same { background: var(--same); }
     .cell.selected { background: var(--selected); }
 
     .cell:focus-visible {
@@ -110,11 +118,19 @@
       border-bottom: 2px solid var(--ink);
     }
 
+    /* Keeps its height when empty, so the keys don't jump */
+    .message {
+      height: 24px;
+      margin: 8px 0;
+      color: var(--error);
+      line-height: 24px;
+      text-align: center;
+    }
+
     .keys {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 8px;
-      margin-top: 16px;
     }
 
     .keys button {
@@ -149,6 +165,7 @@
       <button type="button" id="new-game">New game</button>
     </div>
     <div class="board" id="board" role="group" aria-label="Sudoku grid"></div>
+    <p class="message" id="message" role="status"></p>
     <div class="keys" id="keys">
       <button type="button" data-digit="1">1</button>
       <button type="button" data-digit="2">2</button>
@@ -171,10 +188,12 @@
   <script>
     const board = document.getElementById("board");
     const level = document.getElementById("level");
+    const message = document.getElementById("message");
     const hintButton = document.getElementById("hint-mode");
 
     // One entry per cell, row by row. value 0 means empty; given cells are locked.
     const cells = Array.from({ length: 81 }, () => ({ value: 0, given: false, hints: new Set() }));
+    let solution = [];
     let selected = -1;
     let hintMode = false;
 
@@ -188,12 +207,17 @@
       return button;
     });
 
+    function isWrong(i) {
+      return cells[i].value > 0 && cells[i].value !== solution[i];
+    }
+
     function render(i) {
       const { value, given, hints } = cells[i];
       const button = buttons[i];
       const sortedHints = [...hints].sort();
       button.replaceChildren();
       button.classList.toggle("given", given);
+      button.classList.toggle("wrong", isWrong(i));
       if (value) {
         button.textContent = value;
       } else if (hints.size) {
@@ -207,13 +231,25 @@
         }
         button.append(box);
       }
-      const content = value ? `${value}${given ? ", given" : ""}` : (hints.size ? `hints ${sortedHints.join(", ")}` : "empty");
+      const content = value ? `${value}${given ? ", given" : isWrong(i) ? ", wrong" : ""}` : (hints.size ? `hints ${sortedHints.join(", ")}` : "empty");
       button.setAttribute("aria-label", `Row ${Math.floor(i / 9) + 1}, column ${i % 9 + 1}, ${content}`);
+    }
+
+    // Everything that depends on the selected cell and what it holds
+    function updateSelection() {
+      const value = selected < 0 ? 0 : cells[selected].value;
+      buttons.forEach((button, i) => {
+        const inLine = selected >= 0 &&
+          (Math.floor(i / 9) === Math.floor(selected / 9) || i % 9 === selected % 9);
+        button.classList.toggle("in-line", inLine);
+        button.classList.toggle("same", value > 0 && cells[i].value === value);
+        button.classList.toggle("selected", i === selected);
+      });
+      message.textContent = selected >= 0 && isWrong(selected) ? `${value} is wrong here.` : "";
     }
 
     function deselect() {
       if (selected >= 0) {
-        buttons[selected].classList.remove("selected");
         buttons[selected].removeAttribute("aria-current");
         buttons[selected].tabIndex = -1;
       }
@@ -225,10 +261,10 @@
       deselect();
       buttons[0].tabIndex = -1;
       selected = i;
-      buttons[i].classList.add("selected");
       buttons[i].setAttribute("aria-current", "true");
       buttons[i].tabIndex = 0;
       buttons[i].focus();
+      updateSelection();
     }
 
     // Entering the same digit again removes it
@@ -241,6 +277,7 @@
         if (!cell.hints.delete(digit)) cell.hints.add(digit);
       }
       render(selected);
+      updateSelection();
     }
 
     // Clears the number first; hints written under it reappear and can be cleared next
@@ -250,6 +287,7 @@
       if (cell.value) cell.value = 0;
       else cell.hints.clear();
       render(selected);
+      updateSelection();
     }
 
     function move(rows, columns) {
@@ -261,10 +299,13 @@
 
     function newGame() {
       deselect();
-      generatePuzzle(level.value).forEach((digit, i) => {
+      const puzzle = generatePuzzle(level.value);
+      solution = randomSolution([...puzzle]); // the only way to fill in the rest
+      puzzle.forEach((digit, i) => {
         cells[i] = { value: digit, given: digit > 0, hints: new Set() };
         render(i);
       });
+      updateSelection();
     }
 
     document.getElementById("new-game").addEventListener("click", () => {
