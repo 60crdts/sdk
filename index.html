@@ -13,6 +13,7 @@
       --key: light-dark(#eef1f5, #262a31);
       --accent: light-dark(#1f5fbf, #8ab6ff);
       --error: light-dark(#c01f1f, #ff9088);
+      --success: light-dark(#1b7a3d, #7fd99a);
       --line-tint: light-dark(#eef4fc, #1f2632);
       --same: light-dark(#d3e4fc, #2b3f60);
       --selected: light-dark(#b5d2fa, #3a5788);
@@ -39,12 +40,11 @@
 
     .game {
       display: flex;
-      justify-content: space-between;
-      gap: 8px;
+      justify-content: flex-end;
       margin-bottom: 12px;
     }
 
-    .game select, .game button {
+    .game button, dialog button {
       height: 44px;
       padding: 0 14px;
       border: 0;
@@ -54,6 +54,31 @@
       font: inherit;
       cursor: pointer;
     }
+
+    dialog {
+      width: min(300px, 100vw - 32px);
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+
+    dialog h2 {
+      margin: 0 0 12px;
+      font-size: 1.25rem;
+    }
+
+    dialog p { margin: 0 0 16px; }
+
+    dialog form {
+      display: grid;
+      gap: 8px;
+    }
+
+    dialog button.cancel { background: none; }
 
     .board {
       display: grid;
@@ -127,6 +152,8 @@
       text-align: center;
     }
 
+    .message.solved { color: var(--success); font-weight: 600; }
+
     .keys {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -157,11 +184,6 @@
 <body>
   <main>
     <div class="game">
-      <select id="level" aria-label="Difficulty">
-        <option value="easy">Easy</option>
-        <option value="medium">Medium</option>
-        <option value="hard">Hard</option>
-      </select>
       <button type="button" id="new-game">New game</button>
     </div>
     <div class="board" id="board" role="group" aria-label="Sudoku grid"></div>
@@ -184,12 +206,25 @@
       </button>
     </div>
   </main>
+  <dialog id="new-game-dialog" aria-labelledby="new-game-title">
+    <h2 id="new-game-title">New game</h2>
+    <p id="lose-warning">Your current game will be lost.</p>
+    <form method="dialog">
+      <button value="easy">Easy</button>
+      <button value="medium">Medium</button>
+      <button value="hard">Hard</button>
+      <button class="cancel" value="">Cancel</button>
+    </form>
+  </dialog>
   <script src="puzzle.js"></script>
   <script>
     const board = document.getElementById("board");
-    const level = document.getElementById("level");
+    const dialog = document.getElementById("new-game-dialog");
     const message = document.getElementById("message");
     const hintButton = document.getElementById("hint-mode");
+
+    // Pages on the same github.io address share storage, hence the prefix
+    const SAVE_KEY = "sdk.game";
 
     // One entry per cell, row by row. value 0 means empty; given cells are locked.
     const cells = Array.from({ length: 81 }, () => ({ value: 0, given: false, hints: new Set() }));
@@ -209,6 +244,10 @@
 
     function isWrong(i) {
       return cells[i].value > 0 && cells[i].value !== solution[i];
+    }
+
+    function isSolved() {
+      return cells.every((cell, i) => cell.value === solution[i]);
     }
 
     function render(i) {
@@ -245,7 +284,10 @@
         button.classList.toggle("same", value > 0 && cells[i].value === value);
         button.classList.toggle("selected", i === selected);
       });
-      message.textContent = selected >= 0 && isWrong(selected) ? `${value} is wrong here.` : "";
+      const solved = isSolved();
+      message.classList.toggle("solved", solved);
+      if (solved) message.textContent = "Solved! Well done.";
+      else message.textContent = selected >= 0 && isWrong(selected) ? `${value} is wrong here.` : "";
     }
 
     function deselect() {
@@ -278,6 +320,7 @@
       }
       render(selected);
       updateSelection();
+      save();
     }
 
     // Clears the number first; hints written under it reappear and can be cleared next
@@ -288,6 +331,7 @@
       else cell.hints.clear();
       render(selected);
       updateSelection();
+      save();
     }
 
     function move(rows, columns) {
@@ -297,20 +341,51 @@
       select(row * 9 + column);
     }
 
-    function newGame() {
+    function start(newCells) {
       deselect();
-      const puzzle = generatePuzzle(level.value);
-      solution = randomSolution([...puzzle]); // the only way to fill in the rest
-      puzzle.forEach((digit, i) => {
-        cells[i] = { value: digit, given: digit > 0, hints: new Set() };
-        render(i);
-      });
+      newCells.forEach((cell, i) => { cells[i] = cell; });
+      // The starting numbers allow only one solution
+      solution = randomSolution(cells.map((cell) => (cell.given ? cell.value : 0)));
+      cells.forEach((_, i) => render(i));
       updateSelection();
+    }
+
+    function newGame(level) {
+      start(generatePuzzle(level).map((digit) => (
+        { value: digit, given: digit > 0, hints: new Set() })));
+      save();
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(
+          cells.map(({ value, given, hints }) => ({ value, given, hints: [...hints] }))));
+      } catch {
+        // Storage is blocked or full: the game still works, it just isn't kept
+      }
+    }
+
+    // Returns false if there is no usable saved game
+    function resume() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+        if (saved?.length !== 81) return false;
+        start(saved.map(({ value, given, hints }) => ({ value, given, hints: new Set(hints) })));
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     document.getElementById("new-game").addEventListener("click", () => {
       const started = cells.some((cell) => !cell.given && (cell.value || cell.hints.size));
-      if (!started || confirm("Start a new game? Your current one will be lost.")) newGame();
+      document.getElementById("lose-warning").hidden = !started || isSolved();
+      dialog.returnValue = ""; // so that Escape doesn't repeat the last choice
+      dialog.showModal();
+    });
+
+    dialog.addEventListener("close", () => {
+      if (dialog.returnValue) newGame(dialog.returnValue);
     });
 
     document.getElementById("keys").addEventListener("click", (event) => {
@@ -329,7 +404,7 @@
 
     document.addEventListener("keydown", (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.target === level) return; // let the difficulty menu use its own keys
+      if (dialog.open) return;
       if (/^[1-9]$/.test(event.key)) enter(Number(event.key));
       else if (event.key === "Backspace" || event.key === "Delete") erase();
       else if (arrows[event.key]) move(...arrows[event.key]);
@@ -337,7 +412,7 @@
       event.preventDefault();
     });
 
-    newGame();
+    if (!resume()) newGame("easy");
   </script>
 </body>
 </html>
