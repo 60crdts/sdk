@@ -84,6 +84,7 @@
       display: grid;
       grid-template-columns: repeat(9, minmax(0, 1fr));
       border: 2px solid var(--ink);
+      position: relative;
       container-type: inline-size; /* cell text scales with the board (cqw) */
     }
 
@@ -119,7 +120,7 @@
 
     .cell:focus-visible {
       outline: 2px solid var(--accent);
-      outline-offset: -2px;
+      outline-offset: -3px;
     }
 
     .hints {
@@ -132,15 +133,27 @@
       font-size: 3cqw;
     }
 
-    /* Thin lines between cells, thick lines between 3x3 subgrids */
-    .cell:not(:nth-child(9n)) { border-right-width: 1px; }
-    .cell:nth-child(-n + 72) { border-bottom-width: 1px; }
-    .cell:nth-child(9n + 3), .cell:nth-child(9n + 6) {
-      border-right: 2px solid var(--ink);
+    /* Thin lines between cells, except where a thick line goes */
+    .cell:not(:nth-child(3n)) { border-right-width: 1px; }
+    .cell:not(:nth-child(n + 19):nth-child(-n + 27),
+              :nth-child(n + 46):nth-child(-n + 54),
+              :nth-child(n + 73)) { border-bottom-width: 1px; }
+
+    /* Thick lines between 3x3 subgrids, drawn over the cells and thin lines */
+    .board::before, .board::after {
+      content: "";
+      position: absolute;
+      z-index: 1;
+      border: 0 solid var(--ink);
+      pointer-events: none;
     }
-    .cell:nth-child(n + 19):nth-child(-n + 27),
-    .cell:nth-child(n + 46):nth-child(-n + 54) {
-      border-bottom: 2px solid var(--ink);
+    .board::before {
+      inset: 0 calc(100% / 3 - 1px);
+      border-width: 0 2px;
+    }
+    .board::after {
+      inset: calc(100% / 3 - 1px) 0;
+      border-width: 2px 0;
     }
 
     /* Keeps its height when empty, so the keys don't jump */
@@ -156,8 +169,8 @@
 
     .keys {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 8px 4px;
     }
 
     .keys button {
@@ -175,10 +188,9 @@
       touch-action: manipulation;
     }
 
-    .keys button[aria-pressed="true"] {
-      background: var(--accent);
-      color: var(--bg);
-    }
+    /* Same look as in the grid: large blue numbers, small dark hints */
+    .keys [data-digit] { color: var(--accent); }
+    .keys [data-hint] { font-size: 0.875rem; }
   </style>
 </head>
 <body>
@@ -198,12 +210,15 @@
       <button type="button" data-digit="7">7</button>
       <button type="button" data-digit="8">8</button>
       <button type="button" data-digit="9">9</button>
-      <button type="button" id="hint-mode" aria-pressed="false" aria-label="Write hints" title="Write hints">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 20l1-5L16 4l4 4L9 19z"/>
-          <path d="M13 7l4 4"/>
-        </svg>
-      </button>
+      <button type="button" data-hint="1" aria-label="Hint 1" title="Hint 1">1</button>
+      <button type="button" data-hint="2" aria-label="Hint 2" title="Hint 2">2</button>
+      <button type="button" data-hint="3" aria-label="Hint 3" title="Hint 3">3</button>
+      <button type="button" data-hint="4" aria-label="Hint 4" title="Hint 4">4</button>
+      <button type="button" data-hint="5" aria-label="Hint 5" title="Hint 5">5</button>
+      <button type="button" data-hint="6" aria-label="Hint 6" title="Hint 6">6</button>
+      <button type="button" data-hint="7" aria-label="Hint 7" title="Hint 7">7</button>
+      <button type="button" data-hint="8" aria-label="Hint 8" title="Hint 8">8</button>
+      <button type="button" data-hint="9" aria-label="Hint 9" title="Hint 9">9</button>
     </div>
   </main>
   <dialog id="new-game-dialog" aria-labelledby="new-game-title">
@@ -221,7 +236,6 @@
     const board = document.getElementById("board");
     const dialog = document.getElementById("new-game-dialog");
     const message = document.getElementById("message");
-    const hintButton = document.getElementById("hint-mode");
 
     // Pages on the same github.io address share storage, hence the prefix
     const SAVE_KEY = "sdk.game";
@@ -230,7 +244,6 @@
     const cells = Array.from({ length: 81 }, () => ({ value: 0, given: false, hints: new Set() }));
     let solution = [];
     let selected = -1;
-    let hintMode = false;
 
     const buttons = cells.map((_, i) => {
       const button = document.createElement("button");
@@ -309,11 +322,11 @@
       updateSelection();
     }
 
-    // Entering the same digit again removes it
-    function enter(digit) {
+    // Entering the same number or hint again removes it
+    function enter(digit, asHint) {
       if (selected < 0 || cells[selected].given) return;
       const cell = cells[selected];
-      if (!hintMode) {
+      if (!asHint) {
         cell.value = cell.value === digit ? 0 : digit;
       } else if (!cell.value) {
         if (!cell.hints.delete(digit)) cell.hints.add(digit);
@@ -389,13 +402,9 @@
     });
 
     document.getElementById("keys").addEventListener("click", (event) => {
-      const key = event.target.closest("[data-digit]");
-      if (key) enter(Number(key.dataset.digit));
-    });
-
-    hintButton.addEventListener("click", () => {
-      hintMode = !hintMode;
-      hintButton.setAttribute("aria-pressed", hintMode);
+      const { digit, hint } = event.target.closest("button")?.dataset ?? {};
+      if (digit) enter(Number(digit), false);
+      else if (hint) enter(Number(hint), true);
     });
 
     const arrows = {
@@ -405,7 +414,9 @@
     document.addEventListener("keydown", (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (dialog.open) return;
-      if (/^[1-9]$/.test(event.key)) enter(Number(event.key));
+      if (/^[1-9]$/.test(event.key)) enter(Number(event.key), false);
+      // Shift changes event.key to a symbol, so go by the physical key
+      else if (event.shiftKey && /^Digit[1-9]$/.test(event.code)) enter(Number(event.code.at(-1)), true);
       else if (event.key === "Backspace" || event.key === "Delete") erase();
       else if (arrows[event.key]) move(...arrows[event.key]);
       else return;
