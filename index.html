@@ -19,6 +19,8 @@
       --line-tint: light-dark(#eef4fc, #1f2632);
       --same: light-dark(#d3e4fc, #2b3f60);
       --selected: light-dark(#b5d2fa, #3a5788);
+      --wave: light-dark(#5fca7d, #237d41);
+      --wave-edge: light-dark(#c8efd2, #1c4429);
     }
 
     * { box-sizing: border-box; }
@@ -119,6 +121,24 @@
     .cell.in-line { background: var(--line-tint); }
     .cell.same { background: var(--same); }
     .cell.selected { background: var(--selected); }
+
+    /* Solved: a wave spreads from the cell filled in last. A cell is green when the
+       wave reaches it and light green one step before and after, so the cells next
+       to a green one are light green. --steps is the cell's distance from the start. */
+    @keyframes wave {
+      25%, 75% { background-color: var(--wave-edge); }
+      50% { background-color: var(--wave); }
+    }
+
+    .cell.wave {
+      --step: 80ms; /* how long the wave takes to move on by one cell */
+      animation: wave calc(4 * var(--step)) linear calc(var(--steps) * var(--step));
+    }
+
+    /* If the device asks for less motion, the whole board pulses once instead */
+    @media (prefers-reduced-motion: reduce) {
+      .cell.wave { animation-duration: 1s; animation-delay: 0s; }
+    }
 
     .cell:focus-visible {
       outline: 2px solid var(--accent);
@@ -231,12 +251,13 @@
       <button value="medium">Medium</button>
       <button value="hard">Hard</button>
       <button value="extreme">Extreme</button>
+      <button value="test">Test</button>
       <button class="cancel" value="">Cancel</button>
     </form>
   </dialog>
   <!-- Raise v when these files change, so a cached copy isn't used with a newer page -->
   <script src="extreme.js?v=2"></script>
-  <script src="puzzle.js?v=2"></script>
+  <script src="puzzle.js?v=3"></script>
   <script>
     const board = document.getElementById("board");
     const dialog = document.getElementById("new-game-dialog");
@@ -259,6 +280,9 @@
       board.append(button);
       return button;
     });
+
+    // Each cell is done with the wave once it has passed
+    board.addEventListener("animationend", (event) => event.target.classList.remove("wave"));
 
     function isWrong(i) {
       return cells[i].value > 0 && cells[i].value !== solution[i];
@@ -308,6 +332,21 @@
       else message.textContent = selected >= 0 && isWrong(selected) ? `${value} is wrong here.` : "";
     }
 
+    // The wave of a solved game moves on by one step from a cell to the four cells
+    // that share an edge with it. The styles turn the steps into delays.
+    function playWave(origin) {
+      buttons.forEach((button, i) => {
+        const steps = Math.abs(Math.floor(i / 9) - Math.floor(origin / 9)) +
+          Math.abs(i % 9 - origin % 9);
+        button.style.setProperty("--steps", steps);
+        button.classList.add("wave");
+      });
+    }
+
+    function stopWave() {
+      for (const button of buttons) button.classList.remove("wave");
+    }
+
     function deselect() {
       if (selected >= 0) {
         buttons[selected].removeAttribute("aria-current");
@@ -339,6 +378,8 @@
       render(selected);
       updateSelection();
       save();
+      if (!isSolved()) stopWave();
+      else if (!asHint) playWave(selected); // this entry solved the puzzle
     }
 
     // Clears the number first; hints written under it reappear and can be cleared next
@@ -350,6 +391,7 @@
       render(selected);
       updateSelection();
       save();
+      stopWave();
     }
 
     function move(rows, columns) {
@@ -361,6 +403,7 @@
 
     function start(newCells) {
       deselect();
+      stopWave();
       newCells.forEach((cell, i) => { cells[i] = cell; });
       // The starting numbers allow only one solution
       solution = solve(cells.map((cell) => (cell.given ? cell.value : 0)));

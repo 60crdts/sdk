@@ -22,6 +22,7 @@ const PEERS = Array.from({ length: 81 }, (_, i) => {
 // with one possible cell in a unit. Hard needs more than that, but never guessing.
 // Extreme has 17 clues, the fewest possible. Such puzzles are far too rare to
 // generate, so they come from the list in extreme.js.
+// Test leaves a single cell empty, to try out what happens when a puzzle is solved.
 const LEVELS = {
   easy: { clues: 40, advanced: false },
   medium: { clues: 31, advanced: false },
@@ -182,6 +183,11 @@ function disguise(puzzle) {
 }
 
 function generatePuzzle(levelName) {
+  if (levelName === "test") {
+    const puzzle = randomSolution();
+    puzzle[Math.floor(Math.random() * 81)] = 0;
+    return puzzle;
+  }
   if (levelName === "extreme") {
     const line = EXTREME_PUZZLES[Math.floor(Math.random() * EXTREME_PUZZLES.length)];
     return disguise([...line].map((c) => (c === "." ? 0 : Number(c))));
