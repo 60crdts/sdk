@@ -21,6 +21,7 @@
       --selected: light-dark(#b5d2fa, #3a5788);
       --wave: light-dark(#5fca7d, #237d41);
       --wave-light: light-dark(#c8efd2, #1c4429);
+      --wave-mid: light-dark(#94dda8, #206135);
     }
 
     * { box-sizing: border-box; }
@@ -128,26 +129,29 @@
     /* Solving sets off a wave from the cell filled in last. It gets to each cell
        after --steps steps. The cell turns light green then, and stays that way. A box
        of the same colour covers it and hides the number. The box jumps up over the
-       grid line above, green while it is at the top, comes back down and goes. */
+       grid line above, green while it is at the top: the peak of the wave. It comes
+       down and dips half as far below the cell, a little green again: the trough.
+       Then it comes back up and goes. */
     @keyframes wash {
       0% { background-color: var(--shade, transparent); }
-      12.5%, 100% { background-color: var(--wave-light); }
+      10%, 100% { background-color: var(--wave-light); }
     }
 
     @keyframes wave {
-      12.5%, 87.5% { opacity: 1; transform: none; }
-      25%, 75% { background-color: var(--wave-light); }
-      37.5%, 62.5% { background-color: var(--wave); transform: translateY(-12%); }
+      10% { opacity: 1; transform: none; }
+      20%, 60%, 70% { background-color: var(--wave-light); }
+      30%, 50% { background-color: var(--wave); transform: translateY(-12%); }
+      80%, 90% { opacity: 1; background-color: var(--wave-mid); transform: translateY(6%); }
     }
 
     /* The wave slows down. Its first step, from one cell to the next, takes --step.
        Every further step takes --slowing of that longer than the step before. A cell
-       is busy for four steps at the pace the wave has when it gets there. */
+       is busy for five steps at the pace the wave has when it gets there. */
     .cell.wave {
       --step: 120ms;
       --slowing: 0.06;
       --timing:
-        calc(4 * var(--step) * (1 + var(--slowing) * var(--steps))) linear
+        calc(5 * var(--step) * (1 + var(--slowing) * var(--steps))) linear
         calc(var(--step) * (var(--steps) + var(--slowing) * var(--steps) * (var(--steps) - 1) / 2));
       animation: wash var(--timing) backwards; /* its usual colour while it waits */
     }
@@ -165,7 +169,7 @@
 
     /* If the device asks for less motion, the whole board just turns light green */
     @media (prefers-reduced-motion: reduce) {
-      .cell.wave { animation-duration: calc(4 * var(--step)); animation-delay: 0s; }
+      .cell.wave { animation-duration: calc(5 * var(--step)); animation-delay: 0s; }
       .cell.wave::after { content: none; }
     }
 
