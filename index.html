@@ -22,6 +22,7 @@
       --wave: light-dark(#5fca7d, #237d41);
       --wave-light: light-dark(#c8efd2, #1c4429);
       --wave-mid: light-dark(#94dda8, #206135);
+      --wave-trail: light-dark(#eefaf1, #19261e);
     }
 
     * { box-sizing: border-box; }
@@ -123,18 +124,22 @@
     .cell.same { --shade: var(--same); }
     .cell.selected { --shade: var(--selected); }
 
-    /* A solved board is light green all over instead */
-    .board.solved .cell { background: var(--wave-light); }
+    /* A solved board has a slight green hue all over instead */
+    .board.solved .cell { background: var(--wave-trail); }
 
     /* Solving sets off a wave from the cell filled in last. It gets to each cell
-       after --steps steps. The cell turns light green then, and stays that way. A box
+       after --steps steps. The cell turns light green then, until the wave has passed. A box
        of the same colour covers it and hides the number. The box jumps up over the
        grid line above, green while it is at the top: the peak of the wave. It comes
        down and dips half as far below the cell, a little green again: the trough.
        Then it comes back up and goes. */
     @keyframes wash {
       0% { background-color: var(--shade, transparent); }
-      10%, 100% { background-color: var(--wave-light); }
+      10%, 90% { background-color: var(--wave-light); }
+    }
+
+    @keyframes settle {
+      0% { background-color: var(--shade, transparent); }
     }
 
     @keyframes wave {
@@ -167,9 +172,9 @@
       animation: wave var(--timing);
     }
 
-    /* If the device asks for less motion, the whole board just turns light green */
+    /* If the device asks for less motion, the whole board just takes on its green hue */
     @media (prefers-reduced-motion: reduce) {
-      .cell.wave { animation-duration: calc(5 * var(--step)); animation-delay: 0s; }
+      .cell.wave { animation: settle calc(5 * var(--step)) linear; }
       .cell.wave::after { content: none; }
     }
 
