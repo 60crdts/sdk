@@ -20,7 +20,6 @@
       --same: light-dark(#d3e4fc, #2b3f60);
       --selected: light-dark(#b5d2fa, #3a5788);
       --wave: light-dark(#5fca7d, #237d41);
-      --wave-edge: light-dark(#c8efd2, #1c4429);
     }
 
     * { box-sizing: border-box; }
@@ -122,22 +121,35 @@
     .cell.same { background: var(--same); }
     .cell.selected { background: var(--selected); }
 
-    /* Solved: a wave spreads from the cell filled in last. A cell is green when the
-       wave reaches it and light green one step before and after, so the cells next
-       to a green one are light green. --steps is the cell's distance from the start. */
+    /* Solved: a wave spreads from the cell filled in last. A green box covers each
+       cell while the wave passes it, hiding the number, and rises over the grid line
+       above. One step earlier and later the box is see-through and lower, so the
+       cells next to a green one are light green. --steps is the cell's distance from
+       the start. */
     @keyframes wave {
-      25%, 75% { background-color: var(--wave-edge); }
-      50% { background-color: var(--wave); }
+      25%, 75% { opacity: 0.4; transform: translateY(-5%); }
+      37.5%, 62.5% { opacity: 1; transform: translateY(-12%); }
     }
 
-    .cell.wave {
-      --step: 80ms; /* how long the wave takes to move on by one cell */
+    .cell.wave::after {
+      --step: 120ms; /* how long the wave takes to move on by one cell */
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2; /* over the thick horizontal lines as well */
+      background: var(--wave);
+      opacity: 0;
+      pointer-events: none;
       animation: wave calc(4 * var(--step)) linear calc(var(--steps) * var(--step));
     }
 
-    /* If the device asks for less motion, the whole board pulses once instead */
+    /* If the device asks for less motion, the whole board turns light green once instead */
+    @keyframes pulse {
+      50% { opacity: 0.4; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      .cell.wave { animation-duration: 1s; animation-delay: 0s; }
+      .cell.wave::after { animation: pulse 1.5s linear; }
     }
 
     .cell:focus-visible {
@@ -172,6 +184,7 @@
     .board::before {
       inset: 0 calc(100% / 3 - 1px);
       border-width: 0 2px;
+      z-index: 3; /* the wave doesn't move sideways, so it stays under these lines */
     }
     .board::after {
       inset: calc(100% / 3 - 1px) 0;
