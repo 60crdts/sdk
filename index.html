@@ -20,6 +20,7 @@
       --same: light-dark(#d3e4fc, #2b3f60);
       --selected: light-dark(#b5d2fa, #3a5788);
       --wave: light-dark(#5fca7d, #237d41);
+      --wave-light: light-dark(#c8efd2, #1c4429);
     }
 
     * { box-sizing: border-box; }
@@ -100,7 +101,7 @@
       padding: 0;
       border: 0 solid var(--line);
       border-radius: 0;
-      background: none;
+      background: var(--shade, none);
       color: var(--accent);
       font: inherit;
       font-size: 6.5cqw;
@@ -117,39 +118,49 @@
     .cell.wrong { color: var(--error); }
 
     /* Later rules win: row and column, then same number, then the cell itself */
-    .cell.in-line { background: var(--line-tint); }
-    .cell.same { background: var(--same); }
-    .cell.selected { background: var(--selected); }
+    .cell.in-line { --shade: var(--line-tint); }
+    .cell.same { --shade: var(--same); }
+    .cell.selected { --shade: var(--selected); }
 
-    /* Solved: a wave spreads from the cell filled in last. A green box covers each
-       cell while the wave passes it, hiding the number, and rises over the grid line
-       above. One step earlier and later the box is see-through and lower, so the
-       cells next to a green one are light green. --steps is the cell's distance from
-       the start. */
+    /* A solved board is light green all over instead */
+    .board.solved .cell { background: var(--wave-light); }
+
+    /* Solving sets off a wave from the cell filled in last. It gets to each cell
+       --steps steps later. The cell turns light green then, and stays that way. A box
+       of the same colour covers it and hides the number. The box jumps up over the
+       grid line above, green while it is at the top, comes back down and goes. */
+    @keyframes wash {
+      0% { background-color: var(--shade, transparent); }
+      12.5%, 100% { background-color: var(--wave-light); }
+    }
+
     @keyframes wave {
-      25%, 75% { opacity: 0.4; transform: translateY(-5%); }
-      37.5%, 62.5% { opacity: 1; transform: translateY(-12%); }
+      12.5%, 87.5% { opacity: 1; transform: none; }
+      25%, 75% { background-color: var(--wave-light); }
+      37.5%, 62.5% { background-color: var(--wave); transform: translateY(-12%); }
+    }
+
+    .cell.wave {
+      --step: 120ms; /* how long the wave takes to move on by one cell */
+      --timing: calc(4 * var(--step)) linear calc(var(--steps) * var(--step));
+      animation: wash var(--timing) backwards; /* its usual colour while it waits */
     }
 
     .cell.wave::after {
-      --step: 120ms; /* how long the wave takes to move on by one cell */
       content: "";
       position: absolute;
       inset: 0;
       z-index: 2; /* over the thick horizontal lines as well */
-      background: var(--wave);
+      background: var(--wave-light);
       opacity: 0;
       pointer-events: none;
-      animation: wave calc(4 * var(--step)) linear calc(var(--steps) * var(--step));
+      animation: wave var(--timing);
     }
 
-    /* If the device asks for less motion, the whole board turns light green once instead */
-    @keyframes pulse {
-      50% { opacity: 0.4; }
-    }
-
+    /* If the device asks for less motion, the whole board just turns light green */
     @media (prefers-reduced-motion: reduce) {
-      .cell.wave::after { animation: pulse 1.5s linear; }
+      .cell.wave { animation-delay: 0s; }
+      .cell.wave::after { content: none; }
     }
 
     .cell:focus-visible {
@@ -340,6 +351,7 @@
         button.classList.toggle("selected", i === selected);
       });
       const solved = isSolved();
+      board.classList.toggle("solved", solved);
       message.classList.toggle("solved", solved);
       if (solved) message.textContent = "Solved! Well done.";
       else message.textContent = selected >= 0 && isWrong(selected) ? `${value} is wrong here.` : "";
