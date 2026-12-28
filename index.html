@@ -126,7 +126,7 @@
     .board.solved .cell { background: var(--wave-light); }
 
     /* Solving sets off a wave from the cell filled in last. It gets to each cell
-       --steps steps later. The cell turns light green then, and stays that way. A box
+       after --steps steps. The cell turns light green then, and stays that way. A box
        of the same colour covers it and hides the number. The box jumps up over the
        grid line above, green while it is at the top, comes back down and goes. */
     @keyframes wash {
@@ -140,9 +140,15 @@
       37.5%, 62.5% { background-color: var(--wave); transform: translateY(-12%); }
     }
 
+    /* The wave slows down. Its first step, from one cell to the next, takes --step.
+       Every further step takes --slowing of that longer than the step before. A cell
+       is busy for four steps at the pace the wave has when it gets there. */
     .cell.wave {
-      --step: 120ms; /* how long the wave takes to move on by one cell */
-      --timing: calc(4 * var(--step)) linear calc(var(--steps) * var(--step));
+      --step: 120ms;
+      --slowing: 0.06;
+      --timing:
+        calc(4 * var(--step) * (1 + var(--slowing) * var(--steps))) linear
+        calc(var(--step) * (var(--steps) + var(--slowing) * var(--steps) * (var(--steps) - 1) / 2));
       animation: wash var(--timing) backwards; /* its usual colour while it waits */
     }
 
@@ -159,7 +165,7 @@
 
     /* If the device asks for less motion, the whole board just turns light green */
     @media (prefers-reduced-motion: reduce) {
-      .cell.wave { animation-delay: 0s; }
+      .cell.wave { animation-duration: calc(4 * var(--step)); animation-delay: 0s; }
       .cell.wave::after { content: none; }
     }
 
